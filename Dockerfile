@@ -10,6 +10,9 @@ RUN apt-get update && apt-get install -y \
         ca-certificates \
         gnupg \
         sudo \
+        procps \
+        unzip \
+        less \
     && rm -rf /var/lib/apt/lists/*
 
 # Node.js (required by the Claude Code CLI)
