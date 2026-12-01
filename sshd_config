@@ -1,0 +1,22 @@
+Port 22
+
+HostKey /etc/ssh/host_keys/ssh_host_rsa_key
+HostKey /etc/ssh/host_keys/ssh_host_ecdsa_key
+HostKey /etc/ssh/host_keys/ssh_host_ed25519_key
+
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AuthorizedKeysFile .ssh/authorized_keys
+
+AllowUsers dev
+
+# Claude Code sessions can sit idle for a long time while thinking/running
+# tools — keep the connection alive instead of timing it out.
+ClientAliveInterval 60
+ClientAliveCountMax 1440
+TCPKeepAlive yes
+
+Subsystem sftp /usr/lib/openssh/sftp-server
+UsePAM yes

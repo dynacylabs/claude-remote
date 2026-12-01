@@ -1,0 +1,9 @@
+# Copy this file to `authorized_keys` and put the PUBLIC key of every
+# laptop that should be able to SSH in, one per line.
+#
+# On each laptop:
+#   cat ~/.ssh/id_ed25519.pub
+#
+# Paste the output here, one line per laptop:
+# ssh-ed25519 AAAA... laptop-a
+# ssh-ed25519 AAAA... laptop-b

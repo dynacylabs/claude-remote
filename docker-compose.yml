@@ -1,0 +1,24 @@
+services:
+  claude-remote:
+    build: .
+    container_name: claude-remote
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+      - TS_HOSTNAME=${TS_HOSTNAME:-claude-remote}
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - ssh-host-keys:/etc/ssh/host_keys
+      - claude-home:/home/dev/.claude
+      - ./data/workspace:/home/dev/workspace
+      - ./authorized_keys:/home/dev/.ssh/authorized_keys.src:ro
+
+volumes:
+  tailscale-state:
+  ssh-host-keys:
+  claude-home:
