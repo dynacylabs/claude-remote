@@ -24,8 +24,8 @@ RUN npm install -g @anthropic-ai/claude-code
 
 # Transparent package-manager shims: record whatever gets installed at
 # runtime (apt-get/apt, `npm install -g`, `pip install` outside a venv)
-# into /home/dev/.claude/provision/*.txt, which lives on the persisted
-# claude-home volume. entrypoint.sh replays that manifest on every boot,
+# into /home/dev/.claude/provision/*.txt, which lives on the bind-mounted
+# claude-home directory. entrypoint.sh replays that manifest on every boot,
 # so system packages installed mid-project survive a container recreate
 # without anyone having to remember to save them anywhere.
 COPY wrappers/apt-wrapper.sh /usr/local/bin/apt-get
@@ -46,14 +46,13 @@ RUN useradd -m -s /bin/bash dev \
     && echo "dev ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/dev \
     && chmod 440 /etc/sudoers.d/dev
 
-# Global instructions Claude Code loads at the start of every session,
-# regardless of which project directory it's in. Only seeds the volume on
-# its first-ever boot (Docker only copies image content into a volume
-# mount point when that volume is empty) — a live edit later always wins
-# over a rebuilt image, so this is a default, not something re-applied
-# on every deploy.
-RUN mkdir -p /home/dev/.claude
-COPY claude-config/CLAUDE.md /home/dev/.claude/CLAUDE.md
+# Default global instructions Claude Code loads at the start of every
+# session, regardless of which project directory it's in. Kept outside
+# /home/dev/.claude (a bind mount, so nothing baked in here would ever
+# appear there on its own) — entrypoint.sh copies this in only if
+# /home/dev/.claude/CLAUDE.md doesn't already exist, so a live edit
+# later always wins over a rebuilt image.
+COPY claude-config/CLAUDE.md /opt/claude-defaults/CLAUDE.md
 
 RUN mkdir -p /run/sshd /etc/ssh/host_keys /var/lib/tailscale /var/run/tailscale
 

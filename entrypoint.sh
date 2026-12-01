@@ -23,6 +23,15 @@ chmod 600 /home/dev/.ssh/authorized_keys 2>/dev/null || true
 
 PROVISION_DIR=/home/dev/.claude/provision
 mkdir -p "$PROVISION_DIR"
+
+# Seed the default global CLAUDE.md once. /home/dev/.claude is a bind
+# mount, so (unlike a named volume) nothing baked into the image ever
+# shows up there on its own — do it explicitly, and only if a live copy
+# doesn't already exist, so an edit made later is never overwritten.
+if [ ! -f /home/dev/.claude/CLAUDE.md ]; then
+  cp /opt/claude-defaults/CLAUDE.md /home/dev/.claude/CLAUDE.md
+fi
+
 chown -R dev:dev /home/dev/.claude /home/dev/workspace 2>/dev/null || true
 
 # --- Replay system packages recorded by the apt/npm/pip wrappers, so

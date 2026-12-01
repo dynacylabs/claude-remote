@@ -46,13 +46,13 @@ the same terminal.
    docker compose up -d --build
    ```
 
-   Project repos live at `./data/workspace` on the host (a bind mount,
-   not a Docker-managed volume) — Docker creates it automatically on
-   first start. That means you can `ls`/`rsync`/back up your projects
-   directly from the server without going through SSH into the
-   container. Ownership gets fixed to the container's `dev` user
-   automatically on every boot, so don't worry about matching UIDs by
-   hand.
+   Everything that needs to persist lives under `./data` on the host as
+   plain directories (bind mounts, not Docker-managed volumes) — Docker
+   creates them automatically on first start. That means you can
+   `ls`/`rsync`/back up any of it directly from the server without going
+   through SSH into the container. Ownership of `.claude`/`workspace`
+   gets fixed to the container's `dev` user automatically on every boot,
+   so don't worry about matching UIDs by hand.
 
 5. **Install Tailscale on both laptops** and log into the same tailnet
    (https://tailscale.com/download). Once connected, each laptop can reach
@@ -68,8 +68,9 @@ the same terminal.
    ```
 
    Follow the printed login URL in any browser and complete the OAuth flow.
-   Credentials are written to `/home/dev/.claude`, which is a persistent
-   volume — you will not need to log in again, from either laptop.
+   Credentials are written to `/home/dev/.claude`, which is bind-mounted
+   to `./data/claude-home` on the host — you will not need to log in
+   again, from either laptop.
 
 ## Day-to-day use
 
@@ -99,38 +100,33 @@ project needs a system dependency, without you having to rebuild the image.
 
 ## What persists, and across what
 
-Three named volumes plus one bind mount hold everything that matters, and
-**surviving a restart is not the same as surviving a recreate** — know
-which one you're doing:
+Everything that matters lives under `./data` on the host, as four bind
+mounts — plain directories, not Docker-managed volumes:
 
-- `docker compose restart`, `docker stop`/`start`, or the host rebooting —
-  the *same* container comes back. Everything persists, including any
-  one-off `sudo apt-get install` packages, since the container's own
-  filesystem layer is untouched.
-- `docker compose up -d` after a Dockerfile/compose change, `docker compose
-  up -d --force-recreate`, or `docker compose down` + `up` — the container
-  is destroyed and rebuilt from the image. Only what lives outside that
-  container's own filesystem survives:
-  - `claude-home` volume → `/home/dev/.claude` — Claude Code auth + all
-    session transcripts. **This is why logins persist** — you never
-    re-run the OAuth flow after the first time.
-  - `./data/workspace` bind mount → `/home/dev/workspace` — your actual
-    project repos, living as plain files at that path on the host.
-  - `tailscale-state` volume → the container's Tailscale identity (stable
-    hostname/IP, no re-authenticating).
-  - `ssh-host-keys` volume → SSH host keys (no "host identity changed"
-    warning).
+- `./data/claude-home` → `/home/dev/.claude` — Claude Code auth + all
+  session transcripts, plus the package-install manifest (see below).
+  **This is why logins persist** — you never re-run the OAuth flow after
+  the first time.
+- `./data/workspace` → `/home/dev/workspace` — your actual project repos.
+- `./data/tailscale` → `/var/lib/tailscale` — the container's Tailscale
+  identity (stable hostname/IP, no re-authenticating).
+- `./data/ssh-host-keys` → `/etc/ssh/host_keys` — SSH host keys (no
+  "host identity changed" warning on reconnect).
 
-  System packages (`apt-get`/`npm -g`/`pip`) installed ad hoc *also*
-  survive a recreate — see below — because they get recorded into a file
-  under `claude-home`, not because they're in the container's own
-  filesystem layer.
+Because all four are bind mounts rather than named volumes, there's no
+`docker compose down -v` footgun here — nothing Docker-managed to
+accidentally destroy. `docker compose down`, `up -d --force-recreate`,
+and rebuilding the image all leave `./data` untouched, since it's just
+files on the host's own filesystem. **The only way to lose any of this
+is to delete `./data` (or a subdirectory of it) yourself** — which also
+means it's trivial to back up with `rsync`/`tar`/your normal tools, or
+to copy onto a replacement server.
 
-  `docker compose down -v` (or `docker volume rm`) destroys the three
-  *named volumes* — that's the one command that loses Claude's login,
-  session history, and Tailscale/SSH identity. `./data/workspace` is
-  unaffected by it either way, since a bind mount is just a host
-  directory; only deleting that directory yourself removes it.
+The one implication of switching to bind mounts: Docker's "seed a fresh
+volume from whatever the image has at that path" trick no longer
+applies, since that's volume-only behavior. The default `CLAUDE.md` (see
+below) is seeded explicitly by `entrypoint.sh` instead, precisely to
+route around that.
 
 ## Automatic package persistence
 
@@ -144,16 +140,16 @@ append whatever got installed to a manifest:
 - `/home/dev/.claude/provision/npm-global-packages.txt` (only `-g`/`--global` installs)
 - `/home/dev/.claude/provision/pip-global-packages.txt` (only installs outside an active venv)
 
-That directory is on the `claude-home` volume, so the manifests survive a
-recreate. `entrypoint.sh` replays them — `apt-get install`,
-`npm install -g`, `pip3 install --break-system-packages` — on every
-container boot, before `sshd` starts, so a recreated container ends up
-with the same system packages it had before, automatically.
+That directory is under `./data/claude-home` on the host, so the
+manifests survive a recreate. `entrypoint.sh` replays them —
+`apt-get install`, `npm install -g`, `pip3 install --break-system-packages`
+— on every container boot, before `sshd` starts, so a recreated container
+ends up with the same system packages it had before, automatically.
 
 This is deliberately scoped to *system-level* installs. A project's own
 dependencies (`requirements.txt`, `package.json`, a local venv, local
 `node_modules`) are **not** captured here — they already live in the git
-repo on the `workspace` volume, and a fresh clone + `npm install`/
+repo under `./data/workspace`, and a fresh clone + `npm install`/
 `pip install -r requirements.txt` is the normal, correct way to restore
 them. Capturing those into a global manifest too would just pollute the
 system Python/npm with project-pinned versions across unrelated projects.
@@ -165,23 +161,25 @@ you manually delete its line from the manifest.
 ## Standing instructions for Claude (per-project isolation)
 
 [`claude-config/CLAUDE.md`](claude-config/CLAUDE.md) is baked into the
-image at `/home/dev/.claude/CLAUDE.md` — Claude Code loads this
-automatically at the start of every session on the box, no matter which
-project directory it's in. It tells Claude to isolate each project's own
-dependencies inside that project (a Python `.venv`, local
-`node_modules`, etc.), gitignored, rather than installing them
-system-wide — so a project's deps live in its own repo on the
-`workspace` volume and need nothing from the apt/npm/pip provisioning
-mechanism above to survive a recreate.
+image at `/opt/claude-defaults/CLAUDE.md`. On first boot, `entrypoint.sh`
+copies it to `/home/dev/.claude/CLAUDE.md` (i.e. `./data/claude-home/CLAUDE.md`
+on the host) — Claude Code loads whatever's there automatically at the
+start of every session on the box, no matter which project directory
+it's in. It tells Claude to isolate each project's own dependencies
+inside that project (a Python `.venv`, local `node_modules`, etc.),
+gitignored, rather than installing them system-wide — so a project's
+deps live in its own repo under `./data/workspace` and need nothing from
+the apt/npm/pip provisioning mechanism above to survive a recreate.
 
-Docker only seeds a volume from the image the *first* time that volume
-is created. So after the first boot, this file lives purely on the
-`claude-home` volume — you (or Claude) can edit it live and that edit
-sticks; rebuilding the image with a changed `claude-config/CLAUDE.md`
-will **not** retroactively update it. To push a real update, edit
-`/home/dev/.claude/CLAUDE.md` directly in the running container, or
-delete the `claude-home` volume to force a reseed (which also wipes
-Claude's login and session history — see the persistence section above).
+`entrypoint.sh` only copies the default in when
+`/home/dev/.claude/CLAUDE.md` doesn't already exist, so after the first
+boot this file lives purely on the host at `./data/claude-home/CLAUDE.md`
+— you (or Claude) can edit it live and that edit sticks; rebuilding the
+image with a changed `claude-config/CLAUDE.md` will **not** retroactively
+update it. To push a real update, edit
+`./data/claude-home/CLAUDE.md` directly on the host (or
+`/home/dev/.claude/CLAUDE.md` from inside the container), or delete that
+one file to force it to be reseeded from the image on next boot.
 
 ## Updating Claude Code
 

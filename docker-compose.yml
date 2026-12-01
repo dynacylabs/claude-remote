@@ -12,13 +12,8 @@ services:
       - TS_AUTHKEY=${TS_AUTHKEY:-}
       - TS_HOSTNAME=${TS_HOSTNAME:-claude-remote}
     volumes:
-      - tailscale-state:/var/lib/tailscale
-      - ssh-host-keys:/etc/ssh/host_keys
-      - claude-home:/home/dev/.claude
+      - ./data/tailscale:/var/lib/tailscale
+      - ./data/ssh-host-keys:/etc/ssh/host_keys
+      - ./data/claude-home:/home/dev/.claude
       - ./data/workspace:/home/dev/workspace
       - ./authorized_keys:/home/dev/.ssh/authorized_keys.src:ro
-
-volumes:
-  tailscale-state:
-  ssh-host-keys:
-  claude-home:
