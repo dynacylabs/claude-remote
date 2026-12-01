@@ -58,6 +58,22 @@ fi
 
 chown -R dev:dev /home/dev/.claude /home/dev/workspace 2>/dev/null || true
 
+# --- Git identity for commits made from this box (Claude included).
+#     ~/.gitconfig isn't under any persisted path, so re-apply it from
+#     .env on every boot rather than treating it as state to preserve —
+#     that also means editing .env and restarting is all it takes to
+#     change it later. Uses `git config --file`, not `git config
+#     --global` as dev, so it only ever touches these two keys and
+#     leaves any other git config dev sets up (aliases, editor, etc.)
+#     alone. ---
+if [ -n "${GIT_USER_NAME}" ]; then
+  git config --file /home/dev/.gitconfig user.name "${GIT_USER_NAME}"
+fi
+if [ -n "${GIT_USER_EMAIL}" ]; then
+  git config --file /home/dev/.gitconfig user.email "${GIT_USER_EMAIL}"
+fi
+chown dev:dev /home/dev/.gitconfig 2>/dev/null || true
+
 # --- Replay system packages recorded by the apt/npm/pip wrappers, so
 #     anything installed mid-project survives a container recreate. A
 #     failure here must not block sshd from starting — that would lock

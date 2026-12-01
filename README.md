@@ -22,7 +22,8 @@ the same terminal.
 
    ```bash
    cp .env.example .env
-   # edit .env: paste TS_AUTHKEY, optionally change TS_HOSTNAME
+   # edit .env: paste TS_AUTHKEY, optionally change TS_HOSTNAME,
+   # and set GIT_USER_NAME / GIT_USER_EMAIL for commit authorship
    ```
 
 3. **Authorize both laptops' SSH keys.**
@@ -138,6 +139,22 @@ on an interactive "are you sure you want to continue connecting?" prompt
 `StrictHostKeyChecking accept-new`, which trusts a host's key the first
 time it's seen (there's no human at the keyboard for Claude to ask) but
 still protects against that key changing later.
+
+## Git commit identity
+
+Set `GIT_USER_NAME`/`GIT_USER_EMAIL` in `.env` to control the author on
+commits made from this box (Claude's included, since it runs as `dev`
+like any other user here). `entrypoint.sh` applies them with
+`git config --file ~/.gitconfig user.name/user.email` on every boot —
+only those two keys, so any other git config `dev` sets up by hand
+(aliases, `core.editor`, etc.) is left alone.
+
+This runs on *every* boot rather than being a one-time seed like
+`CLAUDE.md`, because `~/.gitconfig` isn't on a persisted path at all —
+editing `.env` and restarting the container is both necessary and
+sufficient to change it. If you leave both unset, `git commit` will fail
+with git's own "please tell me who you are" error rather than silently
+committing as nobody.
 
 ## Installing packages mid-project
 
