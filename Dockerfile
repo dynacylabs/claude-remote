@@ -15,6 +15,16 @@ RUN apt-get update && apt-get install -y \
         less \
     && rm -rf /var/lib/apt/lists/*
 
+# systemctl/loginctl exist on this base image (pulled in as a dependency
+# of something else) but are non-functional here — this container's PID 1
+# is entrypoint.sh, not systemd, so there's no bus for them to talk to
+# (`loginctl enable-linger` fails with "Failed to connect to bus: Host is
+# down"). A tool that detects "systemd host" by checking for these
+# binaries on PATH, then tries to actually use them, would fail exactly
+# that way. Removing them makes PATH detection correctly report "no
+# systemd" instead of "systemd, but broken."
+RUN rm -f /usr/bin/systemctl /usr/bin/loginctl
+
 # Node.js (required by the Claude Code CLI)
 RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y nodejs \
