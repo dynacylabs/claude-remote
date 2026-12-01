@@ -147,8 +147,8 @@ project needs a system dependency, without you having to rebuild the image.
 
 ## What persists, and across what
 
-Everything that matters lives under `./data` on the host, as five bind
-mounts — plain directories, not Docker-managed volumes:
+Everything that matters lives under `./data` on the host as bind
+mounts, with one deliberate exception explained below:
 
 - `./data/claude-home` → `/home/dev/.claude` — Claude Code auth + all
   session transcripts, plus the package-install manifest (see below).
@@ -163,14 +163,32 @@ mounts — plain directories, not Docker-managed volumes:
 - `./data/ssh-host-keys` → `/etc/ssh/host_keys` — SSH host keys (no
   "host identity changed" warning on reconnect).
 
-Because all five are bind mounts rather than named volumes, there's no
-`docker compose down -v` footgun here — nothing Docker-managed to
-accidentally destroy. `docker compose down`, `up -d --force-recreate`,
-and rebuilding the image all leave `./data` untouched, since it's just
-files on the host's own filesystem. **The only way to lose any of this
-is to delete `./data` (or a subdirectory of it) yourself** — which also
-means it's trivial to back up with `rsync`/`tar`/your normal tools, or
-to copy onto a replacement server.
+One exception: `claude-remote-agent` is a real **named volume**, not a
+bind mount, mounted at `/home/dev/.claude/remote` (nested inside the
+`claude-home` bind mount above — Docker handles that fine). Claude
+Desktop's remote-session feature deploys its own server binary there and
+creates a Unix domain socket under `remote/run/<id>/rpc.sock`. On Docker
+Desktop (Mac/Windows), a bind-mounted path is proxied through a
+host-filesystem-sharing layer (virtiofs/gRPC-FUSE) that doesn't support
+`chmod` on special files like sockets — trying to create that socket
+inside a bind mount fails with `chmod socket: ... invalid argument` and
+Desktop reports a generic "Couldn't start the remote server". Keeping
+just this one directory as a Docker-managed volume puts it on storage
+the Linux VM owns natively, where sockets work normally. It still
+survives recreates like everything else — it's just not directly
+`ls`-able from the host the way the bind-mounted paths are (use
+`docker compose exec claude-remote ls ~/.claude/remote` instead).
+
+Because the rest are bind mounts rather than named volumes, there's no
+`docker compose down -v` footgun for most of this — nothing Docker-managed
+to accidentally destroy there. `docker compose down`, `up -d
+--force-recreate`, and rebuilding the image all leave `./data` untouched,
+since it's just files on the host's own filesystem. **The only way to
+lose that part is to delete `./data` yourself** — which also means it's
+trivial to back up with `rsync`/`tar`/your normal tools. `docker compose
+down -v` *does* remove the `claude-remote-agent` volume, but that's fine
+to lose — Desktop just redeploys its remote-server binary there on the
+next connection attempt.
 
 The one implication of switching to bind mounts: Docker's "seed a fresh
 volume from whatever the image has at that path" trick no longer

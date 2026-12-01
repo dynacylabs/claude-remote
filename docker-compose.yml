@@ -15,6 +15,17 @@ services:
       - ./data/tailscale:/var/lib/tailscale
       - ./data/ssh-host-keys:/etc/ssh/host_keys
       - ./data/claude-home:/home/dev/.claude
+      # Named volume, not a bind mount, deliberately: Claude Desktop's
+      # remote-session feature creates a Unix domain socket under here
+      # (~/.claude/remote/run/<id>/rpc.sock) and chmod's it. On Docker
+      # Desktop (Mac/Windows), bind-mounted paths are proxied through a
+      # host-filesystem-sharing layer (virtiofs/gRPC-FUSE) that doesn't
+      # support chmod on special files like sockets — this directory has
+      # to live on storage Docker manages natively inside the Linux VM.
+      - claude-remote-agent:/home/dev/.claude/remote
       - ./data/workspace:/home/dev/workspace
       - ./data/dev-ssh:/home/dev/.ssh
       - ./authorized_keys:/home/dev/authorized_keys.src:ro
+
+volumes:
+  claude-remote-agent:
