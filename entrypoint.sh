@@ -10,16 +10,40 @@ for type in rsa ecdsa ed25519; do
   fi
 done
 
-# --- authorized_keys (source file is bind-mounted read-only; copy it
-#     in so we can set the ownership/permissions sshd's StrictModes
-#     requires, which a read-only mount wouldn't allow in place) ---
+# --- Inbound: authorized_keys (which laptops may SSH into this box).
+#     Source file is bind-mounted read-only outside .ssh; copy it in on
+#     every boot so edits to it (adding/rotating a laptop's key) take
+#     effect, and so we can set the permissions sshd's StrictModes
+#     requires, which a read-only mount wouldn't allow in place. ---
 mkdir -p /home/dev/.ssh
-if [ -f /home/dev/.ssh/authorized_keys.src ]; then
-  cp /home/dev/.ssh/authorized_keys.src /home/dev/.ssh/authorized_keys
+if [ -f /home/dev/authorized_keys.src ]; then
+  cp /home/dev/authorized_keys.src /home/dev/.ssh/authorized_keys
 fi
+
+# --- Outbound: a dedicated keypair this container uses as a *client* —
+#     to clone private repos from GitHub, or SSH from inside the
+#     container out to your other server. Generated once and persisted
+#     (./data/dev-ssh on the host), never regenerated after that, since
+#     the whole point is for the public half to stay registered wherever
+#     you add it. ---
+if [ ! -f /home/dev/.ssh/id_ed25519 ]; then
+  ssh-keygen -q -N "" -t ed25519 -C "dev@${TS_HOSTNAME:-claude-remote}" -f /home/dev/.ssh/id_ed25519
+  echo "[provision] generated a new outbound SSH keypair — add this public key to GitHub / your other hosts:"
+  cat /home/dev/.ssh/id_ed25519.pub
+fi
+
+# Auto-trust a host's key on first connection instead of hanging on an
+# interactive prompt (there's no human at the keyboard when Claude runs
+# `git clone`/`ssh` from inside the container) — still protects against a
+# host key changing later, unlike disabling checking outright.
+if [ ! -f /home/dev/.ssh/config ]; then
+  printf 'Host *\n  StrictHostKeyChecking accept-new\n' > /home/dev/.ssh/config
+fi
+
 chown -R dev:dev /home/dev/.ssh
 chmod 700 /home/dev/.ssh
-chmod 600 /home/dev/.ssh/authorized_keys 2>/dev/null || true
+chmod 600 /home/dev/.ssh/authorized_keys /home/dev/.ssh/id_ed25519 /home/dev/.ssh/config 2>/dev/null || true
+chmod 644 /home/dev/.ssh/id_ed25519.pub 2>/dev/null || true
 
 PROVISION_DIR=/home/dev/.claude/provision
 mkdir -p "$PROVISION_DIR"

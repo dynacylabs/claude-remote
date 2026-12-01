@@ -79,7 +79,7 @@ From laptop A (or B):
 ```bash
 ssh dev@claude-remote
 cd workspace
-git clone <your-project>   # first time only
+git clone git@github.com:you/your-project.git   # first time only — see below for private repos
 claude
 ```
 
@@ -92,6 +92,53 @@ session from Claude Code's session picker) to pick up the exact same
 conversation, since it's reading the same `~/.claude` history on the same
 container.
 
+## Outbound SSH (cloning private repos, reaching your other server)
+
+The `authorized_keys` setup above controls who can SSH **into** this
+container. That's a different thing from this container needing an
+identity of its own to SSH **out** — to clone a private GitHub repo, or
+for Claude to `ssh` from inside the container into your other server.
+
+On first boot, `entrypoint.sh` generates a dedicated ed25519 keypair for
+the `dev` user at `/home/dev/.ssh/id_ed25519` (persisted at
+`./data/dev-ssh` on the host) if one doesn't already exist. `git`/`ssh`
+pick it up automatically with no extra config, since it's a default key
+filename. The public half is printed once, the moment it's generated:
+
+```bash
+docker compose logs claude-remote | grep -A1 "generated a new outbound"
+```
+
+or at any time:
+
+```bash
+ssh dev@claude-remote cat ~/.ssh/id_ed25519.pub
+```
+
+Register that public key wherever this container needs to authenticate as
+a client:
+
+- **GitHub** — either add it as a
+  [deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
+  on one specific private repo (narrowest scope, recommended if this box
+  only needs one or two repos), or add it under your own account's
+  [SSH keys](https://github.com/settings/keys) if Claude needs to clone
+  several of your private repos.
+- **Your other server** — append it to that server's
+  `~/.ssh/authorized_keys` for whatever account Claude should log in as,
+  same as you'd add any other machine's key.
+
+It's a keypair dedicated to this container, not a copy of either laptop's
+personal key — so you can revoke just this box's access later without
+touching your own.
+
+First connection to a brand-new host (GitHub, or your server) won't hang
+on an interactive "are you sure you want to continue connecting?" prompt
+— `entrypoint.sh` also writes `~/.ssh/config` with
+`StrictHostKeyChecking accept-new`, which trusts a host's key the first
+time it's seen (there's no human at the keyboard for Claude to ask) but
+still protects against that key changing later.
+
 ## Installing packages mid-project
 
 The `dev` user has passwordless `sudo`, so Claude can run things like
@@ -100,7 +147,7 @@ project needs a system dependency, without you having to rebuild the image.
 
 ## What persists, and across what
 
-Everything that matters lives under `./data` on the host, as four bind
+Everything that matters lives under `./data` on the host, as five bind
 mounts — plain directories, not Docker-managed volumes:
 
 - `./data/claude-home` → `/home/dev/.claude` — Claude Code auth + all
@@ -108,12 +155,15 @@ mounts — plain directories, not Docker-managed volumes:
   **This is why logins persist** — you never re-run the OAuth flow after
   the first time.
 - `./data/workspace` → `/home/dev/workspace` — your actual project repos.
+- `./data/dev-ssh` → `/home/dev/.ssh` — inbound `authorized_keys`, plus
+  the container's own outbound keypair and `known_hosts` (see
+  "Outbound SSH" below).
 - `./data/tailscale` → `/var/lib/tailscale` — the container's Tailscale
   identity (stable hostname/IP, no re-authenticating).
 - `./data/ssh-host-keys` → `/etc/ssh/host_keys` — SSH host keys (no
   "host identity changed" warning on reconnect).
 
-Because all four are bind mounts rather than named volumes, there's no
+Because all five are bind mounts rather than named volumes, there's no
 `docker compose down -v` footgun here — nothing Docker-managed to
 accidentally destroy. `docker compose down`, `up -d --force-recreate`,
 and rebuilding the image all leave `./data` untouched, since it's just

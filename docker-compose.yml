@@ -16,4 +16,5 @@ services:
       - ./data/ssh-host-keys:/etc/ssh/host_keys
       - ./data/claude-home:/home/dev/.claude
       - ./data/workspace:/home/dev/workspace
-      - ./authorized_keys:/home/dev/.ssh/authorized_keys.src:ro
+      - ./data/dev-ssh:/home/dev/.ssh
+      - ./authorized_keys:/home/dev/authorized_keys.src:ro
