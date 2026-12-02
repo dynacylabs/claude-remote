@@ -18,15 +18,7 @@ the same terminal.
    generate a key that is **reusable** and **not ephemeral** (so the
    container keeps a stable identity across restarts).
 
-2. **Configure env vars.**
-
-   ```bash
-   cp .env.example .env
-   # edit .env: paste TS_AUTHKEY, optionally change TS_HOSTNAME,
-   # and set GIT_USER_NAME / GIT_USER_EMAIL for commit authorship
-   ```
-
-3. **Authorize both laptops' SSH keys.**
+2. **Authorize both laptops' SSH keys.**
 
    ```bash
    cp authorized_keys.example authorized_keys
@@ -41,7 +33,7 @@ the same terminal.
    (No key yet? `ssh-keygen -t ed25519 -C "laptop-a"`.) Paste both laptops'
    public keys into `authorized_keys`, one per line.
 
-4. **Build and start the container.**
+3. **Build and start the container.**
 
    ```bash
    docker compose up -d --build
@@ -55,11 +47,11 @@ the same terminal.
    gets fixed to the container's `dev` user automatically on every boot,
    so don't worry about matching UIDs by hand.
 
-5. **Install Tailscale on both laptops** and log into the same tailnet
+4. **Install Tailscale on both laptops** and log into the same tailnet
    (https://tailscale.com/download). Once connected, each laptop can reach
    the container at `dev@<TS_HOSTNAME>` (MagicDNS) — e.g. `dev@claude-remote`.
 
-6. **Log Claude Code into your Max subscription, once, on the container.**
+5. **Log Claude Code into your Max subscription, once, on the container.**
 
    From either laptop:
 
