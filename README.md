@@ -148,6 +148,65 @@ sufficient to change it. If you leave both unset, `git commit` will fail
 with git's own "please tell me who you are" error rather than silently
 committing as nobody.
 
+## WebDAV (storage backend for claude-sync)
+
+This box can also act as a self-hosted WebDAV server — a storage backend for
+[claude-sync](https://github.com/dynacylabs/claude-sync), which encrypts
+(with `age`) and syncs your `~/.claude` state (sessions, history, settings)
+somewhere other than this container, e.g. from a laptop that runs Claude
+Code locally instead of through `claude-remote`. It's an alternative to
+pointing claude-sync at Nextcloud/S3/R2.
+
+It's served by `rclone serve webdav` (bound to loopback only inside the
+container) and published over your tailnet by `tailscale serve`, which
+terminates HTTPS with a certificate Tailscale provisions automatically —
+**not** `tailscale funnel`, so it is never reachable from the public
+internet, same boundary as SSH above. claude-sync's WebDAV client refuses
+anything that isn't HTTPS unless the host is `localhost`, so this is what
+makes it usable at all from another machine.
+
+### One-time setup
+
+1. **Enable HTTPS Certificates for your tailnet**, if you haven't already:
+   [admin console → DNS](https://login.tailscale.com/admin/dns) → turn on
+   "HTTPS Certificates". `tailscale serve` can't provision a cert without
+   this.
+
+2. **Set credentials** in `.env`:
+
+   ```
+   WEBDAV_USERNAME=whatever-you-want
+   WEBDAV_PASSWORD=a-long-random-password
+   ```
+
+   Only HTTP Basic auth is supported (that's all claude-sync's WebDAV
+   client sends), so treat this password like any other credential — a
+   generated one, not something reused elsewhere. If either variable is
+   left unset, `entrypoint.sh` skips starting the WebDAV server entirely
+   rather than exposing it without auth.
+
+3. **Restart the container** (`docker compose up -d`) so `entrypoint.sh`
+   picks up the new env vars.
+
+### Pointing claude-sync at it
+
+Your tailnet's HTTPS name is `https://<TS_HOSTNAME>.<your-tailnet-name>.ts.net`
+(find `<your-tailnet-name>` in `tailscale status` or the admin console).
+During `claude-sync init`, choose WebDAV and enter:
+
+- URL: `https://<TS_HOSTNAME>.<your-tailnet-name>.ts.net/`
+- Username / password: the `WEBDAV_USERNAME`/`WEBDAV_PASSWORD` you set above
+- Path prefix: `claude-sync` (or whatever you prefer — claude-sync creates it)
+
+claude-sync only talks to this over your tailnet, so the machine running it
+needs to be logged into the same Tailscale account.
+
+### Persistence
+
+Uploaded data lives at `./data/webdav` on the host, bind-mounted to
+`/home/dev/webdav-data` in the container — same bind-mount treatment as
+everything else under "What persists" below.
+
 ## Installing packages mid-project
 
 The `dev` user has passwordless `sudo`, so Claude can run things like
@@ -164,6 +223,8 @@ mounts, with one deliberate exception explained below:
   **This is why logins persist** — you never re-run the OAuth flow after
   the first time.
 - `./data/workspace` → `/home/dev/workspace` — your actual project repos.
+- `./data/webdav` → `/home/dev/webdav-data` — data uploaded via the WebDAV
+  server (see "WebDAV (storage backend for claude-sync)" above).
 - `./data/dev-ssh` → `/home/dev/.ssh` — inbound `authorized_keys`, plus
   the container's own outbound keypair and `known_hosts` (see
   "Outbound SSH" below).

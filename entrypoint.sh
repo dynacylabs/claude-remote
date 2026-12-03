@@ -118,4 +118,37 @@ else
     --ssh=false
 fi
 
+# --- WebDAV: a storage backend for claude-sync (https://github.com/dynacylabs/claude-sync)
+#     to push/pull encrypted ~/.claude state against, as a self-hosted
+#     alternative to Nextcloud/S3/R2. `rclone serve webdav` binds to
+#     loopback only; `tailscale serve` is what actually exposes it, over
+#     the tailnet (not the public internet — that would be `tailscale
+#     funnel`, which we deliberately don't use), with Tailscale's own
+#     auto-provisioned HTTPS cert. That satisfies claude-sync's client,
+#     which refuses a WebDAV URL that isn't HTTPS unless it's localhost. ---
+mkdir -p /home/dev/webdav-data
+chown dev:dev /home/dev/webdav-data
+
+if [ -n "${WEBDAV_USERNAME}" ] && [ -n "${WEBDAV_PASSWORD}" ]; then
+  rclone serve webdav /home/dev/webdav-data \
+    --addr 127.0.0.1:8765 \
+    --user "${WEBDAV_USERNAME}" \
+    --pass "${WEBDAV_PASSWORD}" \
+    --log-level NOTICE &
+
+  for i in $(seq 1 20); do
+    curl -sf -o /dev/null -u "${WEBDAV_USERNAME}:${WEBDAV_PASSWORD}" http://127.0.0.1:8765/ && break
+    sleep 0.5
+  done
+
+  # `serve reset` first so this stays idempotent across container
+  # restarts instead of erroring/duplicating on a config that's already
+  # there from a previous boot.
+  tailscale --socket=/var/run/tailscale/tailscaled.sock serve reset >/dev/null 2>&1 || true
+  tailscale --socket=/var/run/tailscale/tailscaled.sock serve --bg --https=443 / http://127.0.0.1:8765 \
+    || echo "[provision] warning: 'tailscale serve' failed to publish WebDAV — enable HTTPS Certificates for this tailnet in the admin console (DNS settings), then restart the container" >&2
+else
+  echo "[provision] WEBDAV_USERNAME/WEBDAV_PASSWORD not set — skipping WebDAV server (claude-sync backend unavailable)"
+fi
+
 exec /usr/sbin/sshd -D -e

@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install -y \
         procps \
         unzip \
         less \
+        rclone \
     && rm -rf /var/lib/apt/lists/*
 
 # systemctl/loginctl exist on this base image (pulled in as a dependency

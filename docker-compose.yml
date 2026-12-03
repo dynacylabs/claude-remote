@@ -13,6 +13,8 @@ services:
       - TS_HOSTNAME=${TS_HOSTNAME:-claude-remote}
       - GIT_USER_NAME=${GIT_USER_NAME:-}
       - GIT_USER_EMAIL=${GIT_USER_EMAIL:-}
+      - WEBDAV_USERNAME=${WEBDAV_USERNAME:-}
+      - WEBDAV_PASSWORD=${WEBDAV_PASSWORD:-}
     volumes:
       - ./data/tailscale:/var/lib/tailscale
       - ./data/ssh-host-keys:/etc/ssh/host_keys
@@ -26,6 +28,7 @@ services:
       # to live on storage Docker manages natively inside the Linux VM.
       - claude-remote-agent:/home/dev/.claude/remote
       - ./data/workspace:/home/dev/workspace
+      - ./data/webdav:/home/dev/webdav-data
       - ./data/dev-ssh:/home/dev/.ssh
       - ./authorized_keys:/home/dev/authorized_keys.src:ro
 
