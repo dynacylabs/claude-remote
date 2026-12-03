@@ -97,6 +97,25 @@ if [ -s "$PROVISION_DIR/pip-global-packages.txt" ]; then
     || echo "[provision] warning: some pip packages failed to reinstall" >&2
 fi
 
+# --- Docker (nested docker-in-docker, see docker-compose.yml for the
+#     `privileged: true` this needs). /var/lib/docker is a named volume,
+#     not a bind mount, for the same reason claude-remote-agent further
+#     down in docker-compose.yml is: the overlay2 storage driver needs
+#     real mount/device support a host-filesystem-sharing proxy
+#     (virtiofs/gRPC-FUSE on Docker Desktop) doesn't provide for a bind
+#     mount. A failure here must not block sshd — same resilience
+#     pattern as the provisioning replay above. ---
+dockerd >/var/log/dockerd.log 2>&1 &
+
+for i in $(seq 1 40); do
+  docker info >/dev/null 2>&1 && break
+  sleep 0.5
+done
+
+if ! docker info >/dev/null 2>&1; then
+  echo "[provision] warning: nested dockerd did not come up — see /var/log/dockerd.log" >&2
+fi
+
 # --- Tailscale ---
 mkdir -p /var/run/tailscale
 tailscaled --state=/var/lib/tailscale/tailscaled.state \

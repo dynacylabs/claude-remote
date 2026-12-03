@@ -37,6 +37,26 @@ RUN curl -fsSL https://tailscale.com/install.sh | sh
 # Claude Code CLI
 RUN npm install -g @anthropic-ai/claude-code
 
+# Docker Engine, nested inside this container ("Docker-in-Docker") so
+# Claude can build/run containers for whatever project it's working on,
+# the same way it would on a normal dev machine. Needs `privileged: true`
+# in docker-compose.yml — see the comment there for the security tradeoff.
+RUN install -m 0755 -d /etc/apt/keyrings \
+    && curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc \
+    && chmod a+r /etc/apt/keyrings/docker.asc \
+    && echo \
+      "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+      > /etc/apt/sources.list.d/docker.list \
+    && apt-get update \
+    && apt-get install -y \
+        docker-ce \
+        docker-ce-cli \
+        containerd.io \
+        docker-buildx-plugin \
+        docker-compose-plugin \
+        iptables \
+    && rm -rf /var/lib/apt/lists/*
+
 # Transparent package-manager shims: record whatever gets installed at
 # runtime (apt-get/apt, `npm install -g`, `pip install` outside a venv)
 # into /home/dev/.claude/provision/*.txt, which lives on the bind-mounted
@@ -59,7 +79,8 @@ RUN useradd -m -s /bin/bash dev \
     && mkdir -p /home/dev/.ssh /home/dev/workspace \
     && chown -R dev:dev /home/dev \
     && echo "dev ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/dev \
-    && chmod 440 /etc/sudoers.d/dev
+    && chmod 440 /etc/sudoers.d/dev \
+    && usermod -aG docker dev
 
 # Default global instructions Claude Code loads at the start of every
 # session, regardless of which project directory it's in. Kept outside

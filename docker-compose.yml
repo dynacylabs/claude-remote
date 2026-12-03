@@ -3,11 +3,15 @@ services:
     build: .
     container_name: claude-remote
     restart: unless-stopped
-    cap_add:
-      - NET_ADMIN
-      - NET_RAW
-    devices:
-      - /dev/net/tun:/dev/net/tun
+    # Required for the nested Docker daemon (dockerd) entrypoint.sh starts —
+    # Docker's own recommendation for Docker-in-Docker. This is a strictly
+    # broader grant than the NET_ADMIN/NET_RAW + /dev/net/tun it replaces
+    # (privileged implies both, plus full device access and no
+    # seccomp/AppArmor confinement): if this container is compromised, that
+    # now reaches the host, not just this container. Acceptable here only
+    # under the same assumption as the passwordless sudo above — tailnet-only
+    # reachability, one trusted user — reconsider if that stops being true.
+    privileged: true
     environment:
       - TS_AUTHKEY=${TS_AUTHKEY:-}
       - TS_HOSTNAME=${TS_HOSTNAME:-claude-remote}
@@ -27,6 +31,7 @@ services:
       # support chmod on special files like sockets — this directory has
       # to live on storage Docker manages natively inside the Linux VM.
       - claude-remote-agent:/home/dev/.claude/remote
+      - claude-remote-docker:/var/lib/docker
       - ./data/workspace:/home/dev/workspace
       - ./data/webdav:/home/dev/webdav-data
       - ./data/dev-ssh:/home/dev/.ssh
@@ -34,3 +39,4 @@ services:
 
 volumes:
   claude-remote-agent:
+  claude-remote-docker:

@@ -213,6 +213,35 @@ The `dev` user has passwordless `sudo`, so Claude can run things like
 `sudo apt-get install -y libpq-dev` or `npm install -g <tool>` whenever a
 project needs a system dependency, without you having to rebuild the image.
 
+## Nested Docker (Docker-in-Docker)
+
+A full Docker Engine runs *inside* `claude-remote` itself, so Claude can
+`docker build`/`docker run`/`docker compose up` for whatever project it's
+working on, the same as it would on a normal dev machine — without that
+reaching out to, or interfering with, the host's own Docker. `dev` is in
+the `docker` group, so no `sudo` is needed for day-to-day use.
+
+This needs `privileged: true` in `docker-compose.yml` (Docker's own
+recommendation for Docker-in-Docker) — a real escalation from the
+NET_ADMIN/NET_RAW + `/dev/net/tun` it replaces. A privileged container has
+full device access and no seccomp/AppArmor confinement, so if something
+running inside `claude-remote` (nested containers included) were to break
+out, it reaches the *host*, not just this container. That's a materially
+bigger blast radius than anything else in this repo. It's an acceptable
+tradeoff here for the same reason the passwordless `sudo` above is:
+tailnet-only reachability, one trusted user. Reconsider it if either of
+those stops being true, or if you'd rather give up true nested isolation
+for the lower-privilege alternative — mounting the *host's*
+`/var/run/docker.sock` into the container instead, so Claude's containers
+run as siblings on the host's own daemon.
+
+Nested images/containers/volumes live in the `claude-remote-docker` named
+volume (`/var/lib/docker` in the container) — a named volume rather than
+a bind mount for the same reason `claude-remote-agent` below is: the
+overlay2 storage driver needs real mount/device support a bind mount
+can't always provide. `docker compose down -v` removes it, same caveat as
+`claude-remote-agent`.
+
 ## What persists, and across what
 
 Everything that matters lives under `./data` on the host as bind
@@ -233,9 +262,10 @@ mounts, with one deliberate exception explained below:
 - `./data/ssh-host-keys` → `/etc/ssh/host_keys` — SSH host keys (no
   "host identity changed" warning on reconnect).
 
-One exception: `claude-remote-agent` is a real **named volume**, not a
-bind mount, mounted at `/home/dev/.claude/remote` (nested inside the
-`claude-home` bind mount above — Docker handles that fine). Claude
+Two exceptions: `claude-remote-agent` and `claude-remote-docker` are real
+**named volumes**, not bind mounts. `claude-remote-agent` is mounted at
+`/home/dev/.claude/remote` (nested inside the `claude-home` bind mount
+above — Docker handles that fine). Claude
 Desktop's remote-session feature deploys its own server binary there and
 creates a Unix domain socket under `remote/run/<id>/rpc.sock`. On Docker
 Desktop (Mac/Windows), a bind-mounted path is proxied through a
@@ -243,11 +273,12 @@ host-filesystem-sharing layer (virtiofs/gRPC-FUSE) that doesn't support
 `chmod` on special files like sockets — trying to create that socket
 inside a bind mount fails with `chmod socket: ... invalid argument` and
 Desktop reports a generic "Couldn't start the remote server". Keeping
-just this one directory as a Docker-managed volume puts it on storage
-the Linux VM owns natively, where sockets work normally. It still
-survives recreates like everything else — it's just not directly
-`ls`-able from the host the way the bind-mounted paths are (use
-`docker compose exec claude-remote ls ~/.claude/remote` instead).
+these as Docker-managed volumes puts them on storage the Linux VM owns
+natively, where sockets (and, for `claude-remote-docker`, overlay2's
+mount/device needs) work normally. They still survive recreates like
+everything else — they're just not directly `ls`-able from the host the
+way the bind-mounted paths are (use `docker compose exec claude-remote ls
+~/.claude/remote` instead).
 
 Because the rest are bind mounts rather than named volumes, there's no
 `docker compose down -v` footgun for most of this — nothing Docker-managed
@@ -256,9 +287,13 @@ to accidentally destroy there. `docker compose down`, `up -d
 since it's just files on the host's own filesystem. **The only way to
 lose that part is to delete `./data` yourself** — which also means it's
 trivial to back up with `rsync`/`tar`/your normal tools. `docker compose
-down -v` *does* remove the `claude-remote-agent` volume, but that's fine
-to lose — Desktop just redeploys its remote-server binary there on the
-next connection attempt.
+down -v` *does* remove the `claude-remote-agent` and `claude-remote-docker`
+volumes. The former is fine to lose — Desktop just redeploys its
+remote-server binary there on the next connection attempt. The latter means
+losing every nested image/container/build-cache layer Claude has built up
+inside the container — not catastrophic (nothing there is irreplaceable;
+it's all rebuildable from each project's own Dockerfile), just slower
+until it's rebuilt.
 
 The one implication of switching to bind mounts: Docker's "seed a fresh
 volume from whatever the image has at that path" trick no longer
