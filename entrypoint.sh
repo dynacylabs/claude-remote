@@ -164,8 +164,8 @@ if [ -n "${WEBDAV_USERNAME}" ] && [ -n "${WEBDAV_PASSWORD}" ]; then
   # restarts instead of erroring/duplicating on a config that's already
   # there from a previous boot.
   tailscale --socket=/var/run/tailscale/tailscaled.sock serve reset >/dev/null 2>&1 || true
-  tailscale --socket=/var/run/tailscale/tailscaled.sock serve --bg --https=443 / http://127.0.0.1:8765 \
-    || echo "[provision] warning: 'tailscale serve' failed to publish WebDAV — enable HTTPS Certificates for this tailnet in the admin console (DNS settings), then restart the container" >&2
+  tailscale --socket=/var/run/tailscale/tailscaled.sock serve --bg http://127.0.0.1:8765 \
+    || echo "[provision] warning: 'tailscale serve' failed to publish WebDAV — run 'tailscale serve --bg http://127.0.0.1:8765' by hand inside the container to see why (likely: Serve isn't enabled for this tailnet yet, or HTTPS Certificates isn't turned on — both are one-time steps in the admin console, and the command itself will print a setup link the first time)" >&2
 else
   echo "[provision] WEBDAV_USERNAME/WEBDAV_PASSWORD not set — skipping WebDAV server (claude-sync backend unavailable)"
 fi

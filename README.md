@@ -167,10 +167,21 @@ makes it usable at all from another machine.
 
 ### One-time setup
 
-1. **Enable HTTPS Certificates for your tailnet**, if you haven't already:
-   [admin console → DNS](https://login.tailscale.com/admin/dns) → turn on
-   "HTTPS Certificates". `tailscale serve` can't provision a cert without
-   this.
+1. **Enable Tailscale Serve for your tailnet**, if you haven't already.
+   This is an account/tailnet-level toggle, not something this container
+   can turn on itself — the first time `entrypoint.sh` runs
+   `tailscale serve`, it'll fail with "Serve is not enabled on your
+   tailnet" and print a one-time link
+   (`https://login.tailscale.com/f/serve?node=...`). Open that link
+   (logged in as the tailnet's owner/admin) and follow the prompt, then
+   restart the container so `entrypoint.sh` retries. If you'd rather do
+   it ahead of time without waiting for that error, the same toggle lives
+   under [admin console → DNS](https://login.tailscale.com/admin/dns) →
+   "HTTPS Certificates" (Serve's automatic cert provisioning depends on
+   this too). Until this is done, claude-sync (or anything else) hitting
+   the `https://<TS_HOSTNAME>...ts.net/` URL below will fail — that's the
+   likely cause if a client reports something vague about HTTPS/TLS
+   rather than a clean connection refused or 401.
 
 2. **Set credentials** in `.env`:
 
