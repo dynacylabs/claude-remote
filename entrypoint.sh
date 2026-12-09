@@ -58,6 +58,12 @@ fi
 
 chown -R dev:dev /home/dev/.claude /home/dev/workspace 2>/dev/null || true
 
+# VS Code Remote-SSH's server bits (see docker-compose.yml) — bind-mounted,
+# so same as every other bind mount here, fix ownership on every boot
+# rather than assuming the host directory was created as dev:dev.
+mkdir -p /home/dev/.vscode-server
+chown -R dev:dev /home/dev/.vscode-server 2>/dev/null || true
+
 # --- Git identity for commits made from this box (Claude included).
 #     ~/.gitconfig isn't under any persisted path, so re-apply it from
 #     .env on every boot rather than treating it as state to preserve —

@@ -36,6 +36,12 @@ services:
       - ./data/webdav:/home/dev/webdav-data
       - ./data/dev-ssh:/home/dev/.ssh
       - ./authorized_keys:/home/dev/authorized_keys.src:ro
+      # VS Code Remote-SSH's server component (downloaded and installed by
+      # the extension itself on first connect, not by anything in this
+      # repo) — persisted so a container recreate doesn't force every
+      # client to re-download it, and so installed remote extensions
+      # survive too. See README's "VS Code Remote-SSH" section.
+      - ./data/vscode-server:/home/dev/.vscode-server
 
 volumes:
   claude-remote-agent:

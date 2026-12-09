@@ -18,20 +18,25 @@ the same terminal.
    generate a key that is **reusable** and **not ephemeral** (so the
    container keeps a stable identity across restarts).
 
-2. **Authorize both laptops' SSH keys.**
+2. **Authorize every machine's SSH key** — both laptops, and anything
+   else that should be able to connect, such as a jumpbox you run VS
+   Code from.
 
    ```bash
    cp authorized_keys.example authorized_keys
    ```
 
-   On each laptop, get the public key:
+   On each machine, get the public key:
 
    ```bash
    cat ~/.ssh/id_ed25519.pub
    ```
 
-   (No key yet? `ssh-keygen -t ed25519 -C "laptop-a"`.) Paste both laptops'
-   public keys into `authorized_keys`, one per line.
+   (No key yet? `ssh-keygen -t ed25519 -C "laptop-a"`.) Paste each
+   machine's public key into `authorized_keys`, one per line. This is the
+   same mechanism for a laptop's terminal SSH session and for a laptop's
+   or jumpbox's VS Code Remote-SSH connection (below) — there's no
+   separate auth path for VS Code.
 
 3. **Build and start the container.**
 
@@ -84,6 +89,55 @@ from the other — `cd workspace/<project>` and `claude --resume` (or pick the
 session from Claude Code's session picker) to pick up the exact same
 conversation, since it's reading the same `~/.claude` history on the same
 container.
+
+## VS Code Remote-SSH
+
+Either laptop, or a jumpbox, can also open `./data/workspace`'s project
+repos directly in VS Code — editing, debugging, and running VS Code's
+integrated terminal against the same container everything else here runs
+on — using the
+[Remote - SSH](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-ssh)
+extension. This needs nothing container-side beyond what's already
+here: the extension connects over plain SSH as `dev`, the same
+`authorized_keys` entries that let a laptop SSH in for a terminal
+session also let it connect from VS Code, and the extension installs
+and runs its own small server process on the container the first time
+it connects.
+
+1. **Install the "Remote - SSH" extension** in VS Code, on whichever
+   machine (laptop or jumpbox) you're connecting from.
+
+2. **Add an SSH config entry** on that machine (`~/.ssh/config`):
+
+   ```
+   Host claude-remote
+     HostName <TS_HOSTNAME>
+     User dev
+   ```
+
+   (Same `<TS_HOSTNAME>` as everywhere else in this README — MagicDNS
+   resolves it as long as that machine is on the tailnet.) If that
+   machine already SSHes in for terminal use, it very likely already has
+   this.
+
+3. **Command Palette → "Remote-SSH: Connect to Host..." → `claude-remote`.**
+   VS Code opens a new window connected to the container; use **File →
+   Open Folder** to open `/home/dev/workspace/<project>`.
+
+A jumpbox is authorized exactly like a laptop — add its public key to
+`authorized_keys` (step 2 above) — there's no separate setup for it.
+
+Running VS Code and a terminal SSH session (or both laptops' VS Code
+windows) against the container at the same time is fine — they're
+independent processes and don't interfere with each other. The "only one
+at a time" caveat above is specifically about sharing one Claude Code
+terminal session, not about SSH connections in general.
+
+The server component VS Code installs on first connect is persisted at
+`./data/vscode-server` on the host (`/home/dev/.vscode-server` in the
+container), so a container recreate doesn't force every client to
+re-download it, and any extensions you install *inside* the remote
+window (as opposed to on your laptop/jumpbox itself) survive too.
 
 ## Outbound SSH (cloning private repos, reaching your other server)
 
@@ -272,6 +326,9 @@ mounts, with one deliberate exception explained below:
   identity (stable hostname/IP, no re-authenticating).
 - `./data/ssh-host-keys` → `/etc/ssh/host_keys` — SSH host keys (no
   "host identity changed" warning on reconnect).
+- `./data/vscode-server` → `/home/dev/.vscode-server` — VS Code
+  Remote-SSH's server component and any extensions installed in the
+  remote window (see "VS Code Remote-SSH" above).
 
 Two exceptions: `claude-remote-agent` and `claude-remote-docker` are real
 **named volumes**, not bind mounts. `claude-remote-agent` is mounted at

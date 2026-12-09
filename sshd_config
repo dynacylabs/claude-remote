@@ -20,3 +20,10 @@ TCPKeepAlive yes
 
 Subsystem sftp /usr/lib/openssh/sftp-server
 UsePAM yes
+
+# VS Code's Remote-SSH extension (and the SFTP subsystem above, for its
+# Remote Explorer file browsing) needs local port forwarding to talk to
+# the vscode-server it installs on connect. This is sshd's default
+# already — spelled out explicitly so a future hardening pass doesn't
+# disable it without realizing VS Code depends on it.
+AllowTcpForwarding yes
