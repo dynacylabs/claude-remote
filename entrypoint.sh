@@ -80,6 +80,23 @@ if [ -n "${GIT_USER_EMAIL}" ]; then
 fi
 chown dev:dev /home/dev/.gitconfig 2>/dev/null || true
 
+# --- gh (GitHub CLI) auth. Separate credential from the outbound SSH
+#     keypair above — that covers git clone/push, this covers the
+#     GitHub API (PR comments, `gh pr create`, etc.). ~/.config/gh isn't
+#     on any persisted path, so re-authenticate from GH_TOKEN (in .env)
+#     on every boot rather than treating it as state to preserve — same
+#     pattern as the git identity above. This is what makes `gh` work
+#     consistently no matter which session (SSH, VS Code, Claude Desktop
+#     remote) happens to run it first, instead of one session's one-off
+#     interactive `gh auth login` working until the next recreate wipes
+#     it and leaves every other session stuck on that same prompt. ---
+if [ -n "${GH_TOKEN}" ]; then
+  echo "${GH_TOKEN}" | su - dev -c "gh auth login --hostname github.com --git-protocol ssh --with-token" \
+    || echo "[provision] warning: gh auth login failed — check GH_TOKEN" >&2
+else
+  echo "[provision] GH_TOKEN not set — gh CLI will prompt for 'gh auth login' instead of working non-interactively"
+fi
+
 # --- Replay system packages recorded by the apt/npm/pip wrappers, so
 #     anything installed mid-project survives a container recreate. A
 #     failure here must not block sshd from starting — that would lock

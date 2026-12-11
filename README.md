@@ -202,6 +202,47 @@ sufficient to change it. If you leave both unset, `git commit` will fail
 with git's own "please tell me who you are" error rather than silently
 committing as nobody.
 
+## GitHub CLI (gh) authentication
+
+This is a separate credential from the outbound SSH keypair above — that
+one covers `git clone`/`git push` (the data plane); `gh` talks to the
+GitHub API over HTTPS instead (posting PR comments, `gh pr create`,
+checking CI status, etc.), and needs its own token.
+
+Without this set up, `gh` works the first time *someone* happens to run
+`gh auth login` interactively inside the container and complete the
+browser flow — but that writes to `~/.config/gh`, which isn't on any
+persisted path, so the next container recreate silently wipes it. Every
+session after that hits the same interactive `gh auth login` prompt
+again, with no browser or human at a keyboard on this box to complete
+it (see "How this session reaches you" in `CLAUDE.md`) — which is
+exactly the inconsistent, stuck-on-login behavior this section fixes.
+
+1. **Create a token** — a
+   [personal access token](https://github.com/settings/tokens) (classic
+   is simplest; fine-grained works too) with at least `repo` scope (add
+   `read:org`/`workflow` if Claude needs to touch those). Treat it like
+   any other credential here — scope it narrowly, and prefer one
+   dedicated to this box over reusing a token from somewhere else.
+
+2. **Set it in `.env`:**
+
+   ```
+   GH_TOKEN=ghp_...
+   ```
+
+3. **Restart the container** (`docker compose up -d`). `entrypoint.sh`
+   runs `gh auth login --with-token` as `dev` from `GH_TOKEN` on every
+   boot — same resilience pattern as the git identity above, re-applied
+   each time rather than treated as state to preserve, so editing `.env`
+   and restarting is all it takes to set, rotate, or (by clearing the
+   variable) stop providing it.
+
+If `GH_TOKEN` is unset, `entrypoint.sh` says so in the logs and leaves
+`gh` unauthenticated rather than failing the boot — `gh` commands will
+then prompt for `gh auth login` same as before, since there's nothing
+for this mechanism to do.
+
 ## WebDAV (storage backend for claude-sync)
 
 This box can also act as a self-hosted WebDAV server — a storage backend for

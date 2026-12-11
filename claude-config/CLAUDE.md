@@ -50,6 +50,15 @@ push without separately sorting out a token. If you're handed an HTTPS
 URL (in a task description, a link, anything), convert it to the SSH
 form before cloning rather than using it as-is.
 
+## gh is already authenticated — don't run `gh auth login`
+
+`gh` (GitHub CLI) is pre-authenticated from a token set up outside any
+project, re-applied on every boot. If a `gh` command fails on auth,
+that token is missing or expired — don't try to fix it yourself with
+`gh auth login`; it needs an interactive browser flow, and there's no
+browser or human at a keyboard on this box (see below) to complete one.
+Tell the user instead, so they can set/rotate the token.
+
 ## How this session reaches you
 
 This box is only ever reached through Claude Desktop's remote-session

@@ -57,6 +57,21 @@ RUN install -m 0755 -d /etc/apt/keyrings \
         iptables \
     && rm -rf /var/lib/apt/lists/*
 
+# GitHub CLI — so Claude can post PR comments / create PRs / etc. against
+# the GitHub API. This is a separate credential from the SSH deploy key
+# above (which only covers git clone/push): entrypoint.sh authenticates
+# it non-interactively from GH_TOKEN on every boot — see the comment
+# there and the README's "GitHub CLI (gh) authentication" section.
+RUN install -m 0755 -d /etc/apt/keyrings \
+    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && echo \
+      "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages/stable/ $(. /etc/os-release && echo "$VERSION_CODENAME") main" \
+      > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update \
+    && apt-get install -y gh \
+    && rm -rf /var/lib/apt/lists/*
+
 # Transparent package-manager shims: record whatever gets installed at
 # runtime (apt-get/apt, `npm install -g`, `pip install` outside a venv)
 # into /home/dev/.claude/provision/*.txt, which lives on the bind-mounted
